@@ -1,63 +1,141 @@
-
 <!DOCTYPE html>
 <html>
 <head>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
   <title>Music Player</title>
+
   <style>
+    html,
     body {
       margin: 0;
-      background: #101010;
-      color: white;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      min-width: 200px;
+      min-height: 200px;
+      overflow: hidden;
+      background: #000;
       font-family: Arial, sans-serif;
+    }
+
+    body {
       display: flex;
-      flex-direction: column;
       align-items: center;
       justify-content: center;
-      min-height: 100vh;
     }
 
     #player {
       width: 100%;
-      max-width: 900px;
-      aspect-ratio: 16 / 9;
+      height: 100%;
+      min-width: 200px;
+      min-height: 200px;
+    }
+
+    #player iframe {
+      width: 100%;
+      height: 100%;
     }
   </style>
 </head>
+
 <body>
+
   <div id="player"></div>
 
   <script>
     const params = new URLSearchParams(window.location.search);
     const videoId = params.get('video');
 
+    let player;
+
+    function sendMessage(type, extra = {}) {
+      if (window.ReactNativeWebView) {
+        window.ReactNativeWebView.postMessage(
+          JSON.stringify({
+            type,
+            ...extra
+          })
+        );
+      }
+    }
+
+    // This function is called by React Native.
+    window.musicPlayerCommand = function(command) {
+      if (!player) return;
+
+      if (command === 'play') {
+        player.playVideo();
+      }
+
+      if (command === 'pause') {
+        player.pauseVideo();
+      }
+
+      if (command === 'stop') {
+        player.stopVideo();
+      }
+    };
+
     if (!videoId) {
-      document.body.innerHTML += '<p>No video selected.</p>';
+      document.getElementById('player').innerHTML =
+        '<p style="color:white;text-align:center">No video selected.</p>';
     } else {
+
       const tag = document.createElement('script');
       tag.src = 'https://www.youtube.com/iframe_api';
+
       document.head.appendChild(tag);
 
-      let player;
+      window.onYouTubeIframeAPIReady = function() {
 
-      window.onYouTubeIframeAPIReady = function () {
         player = new YT.Player('player', {
           width: '100%',
           height: '100%',
           videoId: videoId,
+
           playerVars: {
             playsinline: 1,
+            controls: 1,
             enablejsapi: 1,
+            autoplay: 1,
             origin: window.location.origin
           },
+
           events: {
-            onReady: function (event) {
+
+            onReady: function(event) {
+              sendMessage('ready');
+
+              // Attempt to start playback.
               event.target.playVideo();
+            },
+
+            onStateChange: function(event) {
+
+              if (event.data === YT.PlayerState.PLAYING) {
+                sendMessage('playing');
+              }
+
+              if (event.data === YT.PlayerState.PAUSED) {
+                sendMessage('paused');
+              }
+
+              if (event.data === YT.PlayerState.ENDED) {
+                sendMessage('ended');
+              }
+            },
+
+            onError: function(event) {
+              sendMessage('error', {
+                code: event.data
+              });
             }
           }
         });
       };
     }
   </script>
+
 </body>
 </html>
